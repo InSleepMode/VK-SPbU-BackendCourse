@@ -1,13 +1,24 @@
-# Movie API
+# Movie API (`catalog-service`)
 
 Сервис на Go с HTTP и gRPC API для работы с каталогом фильмов. PostgreSQL используется как основное хранилище данных, а Redis - для поиска по обратному индексу и кэширования ответов `/search`.
 
-## Запуск
+## Логика запуска приложения
 
 1. Подключение к PostgreSQL и автоматическое накатывание SQL-миграций через `goose`.
 2. Синхронизация с внешним стендом, начиная с `max(id) + 1`, чтобы не создавать дублей.
 3. Подключение к Redis, очищает старый кэш поиска и строит обратный индекс по всем фильмам из PostgreSQL.
 4. Запускаются gRPC- и HTTP-серверы.
+
+## Адрес API и основные эндпоинты
+
+* **Базовый адрес HTTP API:** `http://localhost:8080`
+* **Swagger UI:** `http://localhost:8080/swagger/index.html`
+* **gRPC API:** `localhost:50051`
+
+Обязательные HTTP-ручки:
+* `GET /load-movies?from=N&to=M` - загрузка диапазона фильмов со стенда (возвращает JSON-массив).
+* `GET /last-movie` - получение последнего сохранённого фильма (возвращает JSON-объект).
+* `GET /search?q=...` - поиск фильмов по названию и режиссёру (возвращает JSON-массив, при отсутствии совпадений - `[]`).
 
 ## Переменные окружения
 
@@ -17,32 +28,77 @@
 - `HTTP_ADDR` - адрес HTTP-сервера (по умолчанию `:8080`).
 - `GRPC_ADDR` - адрес gRPC-сервера (по умолчанию `:50051`).
 
-## Этапы запуска сервиса
+## Запуск и остановка через Docker Compose
 
-1. Убедиться, что локально запущены PostgreSQL (порт `5432`) и Redis (порт `6379`).
+1. Запуск всего стека (`catalog-service`, PostgreSQL, Redis) со сборкой образа:
 ```bash
-brew services start postgresql@<ваша версия>
-brew services start redis
+docker compose up --build
 ```
 
-
-2. Из корня репозитория (где лежит `go.mod`) запустить приложение:
+2. Запуск с переопределением адреса внешнего стенда `MOVIE_BASE_URL`:
 ```bash
-DATABASE_URL="postgres://<логин:пароль>@localhost:5432/postgres?sslmode=disable" \
-REDIS_ADDR="localhost:6379" \
-go run ./cmd/app
+MOVIE_BASE_URL=https://homeworksite.site docker compose up --build
 ```
 
-После запуска документация Swagger UI доступна по адресу `http://localhost:8080/swagger/index.html`.
+3. Остановка и удаление контейнеров:
+```bash
+docker compose down
+```
+
+## Развёртывание в Kubernetes (Minikube)
+
+1. Запуск локального кластера и сборка образа во внутренний реестр Minikube:
+```bash
+minikube start
+minikube image build -t catalog-service:1.0.0 .
+```
+
+2. Применение всех манифестов из папки `k8s/` (`ConfigMap`, `Secret`, PostgreSQL, Redis, `Deployment` и `Service`):
+```bash
+kubectl apply -f k8s/
+```
+
+3. Изменение числа реплик приложения:
+```bash
+kubectl scale deployment/catalog-service --replicas=3
+kubectl get pods
+```
+
+4. Проброс портов `Service` на локальную машину:
+```bash
+kubectl port-forward svc/catalog-service 8080:8080 50051:50051
+```
+
+### Пример успешного запроса при двух готовых репликах
+
+Состояние подов в кластере (`replicas: 2` у `catalog-service`):
+```text
+$ kubectl get pods
+NAME                               READY   STATUS    RESTARTS       AGE
+catalog-service-547dff9bd5-6rfw2   1/1     Running   0              3d8h
+catalog-service-547dff9bd5-dltk7   1/1     Running   6 (3d8h ago)   3d12h
+postgres-78c58fdf5b-rd2gk          1/1     Running   1 (3d8h ago)   3d12h
+redis-5d85cc97f8-t6f2j             1/1     Running   1 (3d8h ago)   3d12h
+```
+
+Запрос к HTTP API через `Service`:
+```text
+$ curl -i http://localhost:8080/last-movie
+HTTP/1.1 200 OK
+Content-Type: application/json
+Date: Tue, 01 Dec 2026 20:22:47 GMT
+Content-Length: 120
+
+{"id":14638,"title":"Beethoven's 2nd","year":1993,"director":"Rod Daniel","description":"","actors":null,"genres":null}
+```
 
 ## Поиск и структура данных в Redis
-
 - **Токенизация:** индексируются названия фильмов (`title`) и режиссёры (`director`).
 - **Обратный индекс (`index:word:<слово>`):** хранится в Redis как множество (`Set`), содержащее `id` фильмов, в которых встречается это слово. Ключи индекса хранятся бессрочно (без TTL), а структура `Set` исключает дубли при повторной индексации.
 - **Многословный поиск:** реализован по логике **AND**. Для всех слов из запроса `q` в Redis вычисляется пересечение множеств `id` командой `SINTER`, после чего по найденным идентификаторам фильмы зачитываются из PostgreSQL.
 - **Кэш ответов (`cache:search:<запрос>`):** успешный JSON-ответ `/search` сохраняется в Redis как строка с TTL **3600 секунд** (1 час). Повторный запрос с тем же `q` отдаётся напрямую из Redis без обращения к PostgreSQL, TTL при чтении не обновляется. Ошибки `400` и `500` не кэшируются. При перезапуске сервиса и пересборке индекса старый кэш удаляется.
 
-## Примеры запросов
+## Примеры HTTP-запросов
 
 Поиск по названию без учёта регистра:
 ```bash
@@ -62,4 +118,18 @@ curl -i "http://localhost:8080/search?q=nonexistentmovie123"
 Пустой или состоящий из пробелов запрос (вернёт `400 Bad Request`):
 ```bash
 curl -i "http://localhost:8080/search?q=%20%20"
+```
+
+## Локальный запуск без Docker
+
+1. Убедиться, что локально запущены PostgreSQL (порт `5432`) и Redis (порт `6379`).
+```bash
+brew services start postgresql@<ваша версия>
+brew services start redis
+```
+2. Из корня репозитория запустить приложение:
+```bash
+DATABASE_URL="postgres://<логин:пароль>@localhost:5432/postgres?sslmode=disable" \
+REDIS_ADDR="localhost:6379" \
+go run ./cmd/app
 ```

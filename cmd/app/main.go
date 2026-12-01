@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log"
 	"net"
 	"net/http"
@@ -10,11 +9,9 @@ import (
 	"time"
 
 	"github.com/InSleepMode/VK-SPbU-BackendCourse/internal/adapter"
-	"github.com/InSleepMode/VK-SPbU-BackendCourse/internal/domain"
 	"github.com/InSleepMode/VK-SPbU-BackendCourse/internal/handler"
-	"github.com/InSleepMode/VK-SPbU-BackendCourse/internal/migrations"
-	"github.com/InSleepMode/VK-SPbU-BackendCourse/internal/repository"
 	"github.com/InSleepMode/VK-SPbU-BackendCourse/internal/usecase"
+	"github.com/InSleepMode/VK-SPbU-BackendCourse/migrations"
 	pb "github.com/InSleepMode/VK-SPbU-BackendCourse/pkg/movieapi"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -25,32 +22,6 @@ import (
 
 	_ "github.com/InSleepMode/VK-SPbU-BackendCourse/docs"
 )
-
-func SyncMovies(ctx context.Context, client *adapter.HTTPMovieClient, repo *repository.MovieRepository) error {
-	//находим точку старта
-	maxID, err := repo.GetMaxID(ctx)
-	if err != nil {
-		return err
-	}
-
-	for id := maxID + 1; ; id++ {
-		movie, err := client.GetMovie(ctx, id)
-		if errors.Is(err, domain.ErrNotFound) {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		err = repo.SaveMovie(ctx, movie)
-		if id%10 == 0 {
-			log.Printf("Загружен %d фильм", id)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
 
 // @title movie api
 // @version 1.0
@@ -103,11 +74,8 @@ func main() {
 		log.Fatalf("use migrations: %v", err)
 	}
 
-	repo := repository.NewMovieRepository(pool) //сначала репозиторий
+	repo := adapter.NewMovieRepository(pool) //сначала репозиторий
 	movieClient := adapter.NewHTTPMovieClient(baseURL)
-	if err := SyncMovies(ctx, movieClient, repo); err != nil {
-		log.Fatal(err)
-	}
 
 	redisDatabaseURL := os.Getenv("REDIS_ADDR")
 	if redisDatabaseURL == "" {
@@ -121,15 +89,26 @@ func main() {
 	}
 	defer rdb.Close()
 
-	searchRepo := repository.NewSearchRepository(rdb)
+	searchRepo := adapter.NewSearchRepository(rdb)
 	movieUC := usecase.NewMovieUseCase(repo, searchRepo) //теперь ходим в бд, а не во внешний стенд
 	httpSrv := handler.NewHTTPServer(movieUC)
 	grpcSrv := handler.NewGRPCServer(movieUC)
 
-	err = movieUC.WarmUpIndex(ctx)
-	if err != nil {
-		log.Fatalf("failed to warm up search index: %v", err)
-	}
+	go func() {
+		if err := movieUC.WarmUpIndex(ctx); err != nil {
+			log.Printf("failed to warm up search index: %v", err)
+		}
+
+		if err := movieUC.SyncMovies(ctx, movieClient); err != nil {
+			log.Printf("failed to sync movies: %v", err)
+			return
+		}
+
+		if err := movieUC.WarmUpIndex(ctx); err != nil {
+			log.Printf("failed to warm up search index: %v", err)
+		}
+	}()
+
 	go func() {
 		lis, err := net.Listen("tcp", grpcAddr)
 		if err != nil {
@@ -141,7 +120,8 @@ func main() {
 
 		log.Printf("Starting gRPC server on %s", grpcAddr)
 		if err := grpcServer.Serve(lis); err != nil {
-			log.Fatalf("failed to serve grpc: %v", err)
+			//log.Fatalf("failed to serve grpc: %v", err)
+			log.Printf("failed to serve grpc: %v", err)
 		}
 	}()
 

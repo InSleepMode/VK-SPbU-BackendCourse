@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"log"
 	"strings"
 
 	"github.com/InSleepMode/VK-SPbU-BackendCourse/internal/domain"
@@ -12,9 +13,15 @@ type MovieProvider interface {
 	GetMovie(ctx context.Context, id int) (domain.Movie, error)
 	GetAllMovies(ctx context.Context) ([]domain.Movie, error)
 	GetMoviesByIDs(ctx context.Context, ids []int) ([]domain.Movie, error)
+	GetMaxID(ctx context.Context) (int, error)
+	SaveMovie(ctx context.Context, movie domain.Movie) error
 }
 
+type MovieClient interface {
+	GetMovie(ctx context.Context, id int) (domain.Movie, error)
+}
 type MovieUseCase interface {
+	SyncMovies(ctx context.Context, client MovieClient) error
 	LoadMovies(ctx context.Context, from, to int) ([]domain.Movie, error)
 	GetLastMovie(ctx context.Context) (domain.Movie, error)
 	WarmUpIndex(ctx context.Context) error
@@ -39,6 +46,31 @@ func NewMovieUseCase(p MovieProvider, s SearchProvider) MovieUseCase {
 		provider: p,
 		search:   s,
 	}
+}
+
+func (u *movieUseCase) SyncMovies(ctx context.Context, client MovieClient) error {
+	//находим точку старта
+	maxID, err := u.provider.GetMaxID(ctx)
+	if err != nil {
+		return err
+	}
+
+	for id := maxID + 1; ; id++ {
+		movie, err := client.GetMovie(ctx, id)
+		if errors.Is(err, domain.ErrNotFound) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		if err := u.provider.SaveMovie(ctx, movie); err != nil {
+			return err
+		}
+		if id%10 == 0 {
+			log.Printf("Загружен %d фильм", id)
+		}
+	}
+	return nil
 }
 
 func (u *movieUseCase) LoadMovies(ctx context.Context, from, to int) ([]domain.Movie, error) {
