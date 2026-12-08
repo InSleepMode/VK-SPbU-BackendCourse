@@ -5,7 +5,7 @@
 ## Логика запуска приложения
 
 1. Подключение к PostgreSQL и автоматическое накатывание SQL-миграций через `goose`.
-2. Синхронизация с внешним стендом, начиная с `max(id) + 1`, чтобы не создавать дублей.
+2. Синхронизация проходит по всем фильмам.
 3. Подключение к Redis, очищает старый кэш поиска и строит обратный индекс по всем фильмам из PostgreSQL.
 4. Запускаются gRPC- и HTTP-серверы.
 
@@ -86,10 +86,10 @@ redis-5d85cc97f8-t6f2j             1/1     Running   1 (3d8h ago)   3d12h
 $ curl -i http://localhost:8080/last-movie
 HTTP/1.1 200 OK
 Content-Type: application/json
-Date: Tue, 01 Dec 2026 20:22:47 GMT
-Content-Length: 120
+Date: Tue, 08 Dec 2026 15:03:34 GMT
+Content-Length: 189
 
-{"id":14638,"title":"Beethoven's 2nd","year":1993,"director":"Rod Daniel","description":"","actors":null,"genres":null}
+{"id":31426,"title":"Severn, la voix de nos enfants","year":2010,"director":"Jean-Paul Jaud","genre":null,"duration_minutes":null,"wikidata_id":null,"poster_image_url":null,"ratings":null}
 ```
 
 ## Поиск и структура данных в Redis
@@ -132,4 +132,28 @@ brew services start redis
 DATABASE_URL="postgres://<логин:пароль>@localhost:5432/postgres?sslmode=disable" \
 REDIS_ADDR="localhost:6379" \
 go run ./cmd/app
+```
+
+## Веб-интерфейс поиска
+
+Помимо JSON API сервис предоставляет простой HTML-интерфейс на `html/template`
+
+1. После запуска приложения откройте в браузере главную страницу с поисковой формой: **`http://localhost:8080/`** (`GET /`).
+2. Введите запрос в поле поиска (например, `Solaris` или `Tarkovsky`) и отправьте форму - браузер перейдёт на страницу HTML-результатов (`GET /results?q=...`), где отобразятся найденные фильмы и их метаданные (`genre`, `duration_minutes`, `wikidata_id`, `poster_image_url`, `ratings`) либо сообщение об отсутствии результатов.
+
+### Демонстрация работы веб-интерфейса
+
+
+## Запуск тестов и проверка покрытия
+
+Запуск всех юнит тестов
+```bash
+go test -race ./...
+```
+
+Замер общего покрытия кода по всему репозиторию (команда автопроверки):
+```bash
+go test -coverpkg=./... -coverprofile=coverage.out ./...
+go tool cover -func=coverage.out | tail -n 1
+rm -f coverage.out
 ```

@@ -17,7 +17,7 @@ type HTTPMovieClient struct {
 }
 
 func NewHTTPMovieClient(url string) *HTTPMovieClient {
-	return &HTTPMovieClient{baseURL: url, httpClient: &http.Client{}, timeout: 10 * time.Second}
+	return &HTTPMovieClient{baseURL: url, httpClient: &http.Client{Timeout: 10 * time.Second}, timeout: 10 * time.Second}
 }
 
 func (c *HTTPMovieClient) GetMovie(ctx context.Context, id int) (domain.Movie, error) {

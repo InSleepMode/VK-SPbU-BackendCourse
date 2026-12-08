@@ -20,12 +20,12 @@ func NewMovieRepository(pool *pgxpool.Pool) *MovieRepository {
 func (r *MovieRepository) GetMovie(ctx context.Context, id int) (domain.Movie, error) {
 	var m domain.Movie
 	query := `
-		SELECT id, title, release_year, director
+		SELECT id, title, release_year, director, genre, duration_minutes, wikidata_id, poster_image_url, ratings
 		FROM movies 
 		WHERE id = $1;
 	`
 
-	err := r.pool.QueryRow(ctx, query, id).Scan(&m.ID, &m.Title, &m.Year, &m.Director)
+	err := r.pool.QueryRow(ctx, query, id).Scan(&m.ID, &m.Title, &m.Year, &m.Director, &m.Genre, &m.DurationMinutes, &m.WikidataID, &m.PosterImageURL, &m.Ratings)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, domain.ErrNotFound
 	}
@@ -53,11 +53,19 @@ func (r *MovieRepository) GetMaxID(ctx context.Context) (int, error) {
 
 func (r *MovieRepository) SaveMovie(ctx context.Context, m domain.Movie) error {
 	query := `
-		INSERT INTO movies (id, title, release_year, director)
-		VALUES ($1, $2, $3, $4)
-		ON CONFLICT (id) DO NOTHING
+		INSERT INTO movies (id, title, release_year, director, genre, duration_minutes, wikidata_id, poster_image_url, ratings)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		ON CONFLICT (id) DO UPDATE SET 
+		title = EXCLUDED.title, 
+		release_year = EXCLUDED.release_year, 
+		director = EXCLUDED.director,
+		genre = EXCLUDED.genre, 
+		duration_minutes = EXCLUDED.duration_minutes,
+		wikidata_id = EXCLUDED.wikidata_id, 
+		poster_image_url = EXCLUDED.poster_image_url, 
+		ratings = EXCLUDED.ratings;
 	`
-	_, err := r.pool.Exec(ctx, query, m.ID, m.Title, m.Year, m.Director)
+	_, err := r.pool.Exec(ctx, query, m.ID, m.Title, m.Year, m.Director, m.Genre, m.DurationMinutes, m.WikidataID, m.PosterImageURL, m.Ratings)
 	if err != nil {
 		return err
 	}
@@ -70,7 +78,7 @@ func (r *MovieRepository) GetMoviesByIDs(ctx context.Context, ids []int) ([]doma
 	}
 
 	query := `
-		SELECT id, title, release_year, director
+		SELECT id, title, release_year, director, genre, duration_minutes, wikidata_id, poster_image_url, ratings
 		FROM movies
 		WHERE id = ANY($1);
 	`
@@ -84,7 +92,7 @@ func (r *MovieRepository) GetMoviesByIDs(ctx context.Context, ids []int) ([]doma
 	movies := make([]domain.Movie, 0, len(ids))
 	for rows.Next() {
 		var m domain.Movie
-		if err := rows.Scan(&m.ID, &m.Title, &m.Year, &m.Director); err != nil {
+		if err := rows.Scan(&m.ID, &m.Title, &m.Year, &m.Director, &m.Genre, &m.DurationMinutes, &m.WikidataID, &m.PosterImageURL, &m.Ratings); err != nil {
 			return nil, err
 		}
 		movies = append(movies, m)
@@ -96,7 +104,7 @@ func (r *MovieRepository) GetMoviesByIDs(ctx context.Context, ids []int) ([]doma
 func (r *MovieRepository) GetAllMovies(ctx context.Context) ([]domain.Movie, error) {
 
 	query := `
-		SELECT id, title, release_year, director
+		SELECT id, title, release_year, director, genre, duration_minutes, wikidata_id, poster_image_url, ratings
 		FROM movies;
 	`
 
@@ -109,7 +117,7 @@ func (r *MovieRepository) GetAllMovies(ctx context.Context) ([]domain.Movie, err
 	movies := []domain.Movie{}
 	for rows.Next() {
 		var m domain.Movie
-		if err := rows.Scan(&m.ID, &m.Title, &m.Year, &m.Director); err != nil {
+		if err := rows.Scan(&m.ID, &m.Title, &m.Year, &m.Director, &m.Genre, &m.DurationMinutes, &m.WikidataID, &m.PosterImageURL, &m.Ratings); err != nil {
 			return nil, err
 		}
 		movies = append(movies, m)
