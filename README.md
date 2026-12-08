@@ -143,6 +143,7 @@ go run ./cmd/app
 
 ### Демонстрация работы веб-интерфейса
 
+https://github.com/user-attachments/assets/1668c6de-3bd3-4bb0-a030-e1797a15e654
 
 ## Запуск тестов и проверка покрытия
 
@@ -156,4 +157,43 @@ go test -race ./...
 go test -coverpkg=./... -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out | tail -n 1
 rm -f coverage.out
+```
+
+```
+=== RUN   TestHTTPServer_HandleIndex
+--- PASS: TestHTTPServer_HandleIndex (0.00s)
+=== RUN   TestHTTPServer_HandleUISearch
+=== RUN   TestHTTPServer_HandleUISearch/empty_query
+=== RUN   TestHTTPServer_HandleUISearch/usecase_error
+=== RUN   TestHTTPServer_HandleUISearch/success
+--- PASS: TestHTTPServer_HandleUISearch (0.00s)
+    --- PASS: TestHTTPServer_HandleUISearch/empty_query (0.00s)
+    --- PASS: TestHTTPServer_HandleUISearch/usecase_error (0.00s)
+    --- PASS: TestHTTPServer_HandleUISearch/success (0.00s)
+=== RUN   TestHTTPServer_JSONHandlers
+=== RUN   TestHTTPServer_JSONHandlers/usecase_error
+=== RUN   TestHTTPServer_JSONHandlers/success
+=== RUN   TestHTTPServer_JSONHandlers/empty_query
+=== RUN   TestHTTPServer_JSONHandlers/usecase_error#01
+=== RUN   TestHTTPServer_JSONHandlers/success#01
+--- PASS: TestHTTPServer_JSONHandlers (0.00s)
+    --- PASS: TestHTTPServer_JSONHandlers/usecase_error (0.00s)
+    --- PASS: TestHTTPServer_JSONHandlers/success (0.00s)
+    --- PASS: TestHTTPServer_JSONHandlers/empty_query (0.00s)
+    --- PASS: TestHTTPServer_JSONHandlers/usecase_error#01 (0.00s)
+    --- PASS: TestHTTPServer_JSONHandlers/success#01 (0.00s)
+=== RUN   TestHTTPServer_HandleLoadMovies
+=== RUN   TestHTTPServer_HandleLoadMovies/load-movies_invalid-from
+=== RUN   TestHTTPServer_HandleLoadMovies/load-movies_invalid-to
+=== RUN   TestHTTPServer_HandleLoadMovies/load-movies_invalid-range
+=== RUN   TestHTTPServer_HandleLoadMovies/usecase_error
+=== RUN   TestHTTPServer_HandleLoadMovies/success
+--- PASS: TestHTTPServer_HandleLoadMovies (0.00s)
+    --- PASS: TestHTTPServer_HandleLoadMovies/load-movies_invalid-from (0.00s)
+    --- PASS: TestHTTPServer_HandleLoadMovies/load-movies_invalid-to (0.00s)
+    --- PASS: TestHTTPServer_HandleLoadMovies/load-movies_invalid-range (0.00s)
+    --- PASS: TestHTTPServer_HandleLoadMovies/usecase_error (0.00s)
+    --- PASS: TestHTTPServer_HandleLoadMovies/success (0.00s)
+PASS
+coverage: 82.2% of statements
 ```
