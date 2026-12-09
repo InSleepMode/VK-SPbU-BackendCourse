@@ -13,7 +13,6 @@ type MovieProvider interface {
 	GetMovie(ctx context.Context, id int) (domain.Movie, error)
 	GetAllMovies(ctx context.Context) ([]domain.Movie, error)
 	GetMoviesByIDs(ctx context.Context, ids []int) ([]domain.Movie, error)
-	GetMaxID(ctx context.Context) (int, error)
 	SaveMovie(ctx context.Context, movie domain.Movie) error
 }
 
@@ -49,13 +48,8 @@ func NewMovieUseCase(p MovieProvider, s SearchProvider) MovieUseCase {
 }
 
 func (u *movieUseCase) SyncMovies(ctx context.Context, client MovieClient) error {
-	//находим точку старта
-	maxID, err := u.provider.GetMaxID(ctx)
-	if err != nil {
-		return err
-	}
 
-	for id := maxID + 1; ; id++ {
+	for id := 1; ; id++ {
 		movie, err := client.GetMovie(ctx, id)
 		if errors.Is(err, domain.ErrNotFound) {
 			break
@@ -81,7 +75,7 @@ func (u *movieUseCase) LoadMovies(ctx context.Context, from, to int) ([]domain.M
 	var movies []domain.Movie
 	for id := from; id <= to; id++ {
 		movie, err := u.provider.GetMovie(ctx, id)
-		if err == domain.ErrNotFound {
+		if errors.Is(err, domain.ErrNotFound) {
 			continue
 		}
 		if err != nil {
@@ -97,7 +91,7 @@ func (u *movieUseCase) GetLastMovie(ctx context.Context) (domain.Movie, error) {
 	low, high := 1, 1
 	for {
 		_, err := u.provider.GetMovie(ctx, high)
-		if err == domain.ErrNotFound {
+		if errors.Is(err, domain.ErrNotFound) {
 			break
 		}
 		if err != nil {

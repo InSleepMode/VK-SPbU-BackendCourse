@@ -2,21 +2,75 @@ package handler
 
 import (
 	"context"
+	"embed"
 	"encoding/json"
+	"html/template"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/InSleepMode/VK-SPbU-BackendCourse/internal/domain"
 	"github.com/InSleepMode/VK-SPbU-BackendCourse/internal/usecase"
 )
 
+//go:embed templates/*.html
+var templateFS embed.FS
+
+type SearchPageData struct {
+	Query  string
+	Movies []domain.Movie
+	Error  string
+}
+
 type HTTPServer struct {
-	uc usecase.MovieUseCase
+	tmpl *template.Template
+	uc   usecase.MovieUseCase
 }
 
 func NewHTTPServer(uc usecase.MovieUseCase) *HTTPServer {
-	return &HTTPServer{uc: uc}
+	tmpl := template.Must(template.ParseFS(templateFS, "templates/*.html"))
+	return &HTTPServer{tmpl: tmpl, uc: uc}
+}
+
+func (s *HTTPServer) handleIndex(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+
+	err := s.tmpl.ExecuteTemplate(w, "index.html", nil)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+}
+
+func (s *HTTPServer) handleUISearch(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query().Get("q")
+
+	if strings.TrimSpace(query) == "" {
+		http.Error(w, "Empty search query", http.StatusBadRequest)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	movies, err := s.uc.SearchMovies(ctx, query)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	res := SearchPageData{Query: query, Movies: movies}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.tmpl.ExecuteTemplate(w, "results.html", res); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 }
 
 // @Summary Получить последний фильм
@@ -118,4 +172,6 @@ func (s *HTTPServer) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/last-movie", s.handleGetLastMovie)
 	mux.HandleFunc("/load-movies", s.handleLoadMovies)
 	mux.HandleFunc("/search", s.handleSearchMovies)
+	mux.HandleFunc("/", s.handleIndex)
+	mux.HandleFunc("/ui/search", s.handleUISearch)
 }

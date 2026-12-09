@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <title>Результаты поиска</title>
+</head>
+<body>
+    <h1>Результаты поиска{{if .Query}}: «{{.Query}}»{{end}}</h1>
+
+    <form action="/ui/search" method="GET">
+        <input type="text" name="q" value="{{.Query}}" placeholder="Новый запрос...">
+        <button type="submit">Найти</button>
+    </form>
+
+    <p><a href="/">На главную</a></p>
+
+    {{if .Error}}
+        <p>Ошибка: {{.Error}}</p>
+    {{else}}
+        {{range .Movies}}
+        <div style="border: 1px solid #ccc; margin-bottom: 12px; padding: 8px;">
+            <p>Название: {{.Title}}</p>
+            <p>Год: {{.Year}}</p>
+            <p>Режиссер: {{.Director}}</p>
+
+            {{if .Ratings}}
+                <p>Оценка: {{.Ratings}}</p>
+            {{else}}
+                <p>Оценок нет</p>
+            {{end}}
+
+            {{if .PosterImageURL}}
+                <img src="{{.PosterImageURL}}" alt="Постер">
+            {{end}}
+
+            {{if .Genre}}
+                <p>Жанр: {{.Genre}}</p>
+            {{else}}
+                <p>Жанр не задан</p>
+            {{end}}
+
+            {{if .DurationMinutes}}
+                <p>Длительность: {{.DurationMinutes}}</p>
+            {{else}}
+                <p>Длительность не задана</p>
+            {{end}}
+
+            {{if .WikidataID}}
+                <p>Описание: {{.WikidataID}}</p>
+            {{else}}
+                <p>Описание не задано</p>
+            {{end}}
+        </div>
+            {{else}}
+                <p>Ничего не найдено</p>
+        {{end}}
+    {{end}}
+</body>
+</html>
